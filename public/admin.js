@@ -38,6 +38,9 @@ function render(links) {
       const actions = document.createElement('td');
       actions.append(
         button('Copiar', () => navigator.clipboard.writeText(l.shortUrl)),
+        // Navegación directa: el navegador reutiliza las credenciales Basic Auth ya cacheadas.
+        button('Ver QR', () => window.open(`/api/links/${l.id}/qr`, '_blank', 'noopener')),
+        button('Descargar QR', () => (location.href = `/api/links/${l.id}/qr?download=1`)),
         button(l.active ? 'Desactivar' : 'Activar', () =>
           run(() => api(`/links/${l.id}`, { method: 'PATCH', body: JSON.stringify({ active: !l.active }) }))
         ),
@@ -45,7 +48,7 @@ function render(links) {
       );
 
       const tr = document.createElement('tr');
-      tr.append(linkTd, cell(l.label || l.target), cell(l.clicks), actions);
+      tr.append(linkTd, cell(l.label || l.target), cell(l.clicks), cell(l.qrScans), actions);
       return tr;
     })
   );

@@ -4,6 +4,7 @@ const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
+const QRCode = require('qrcode');
 const Link = require('./models/Link');
 const { basicAuth } = require('./auth');
 
@@ -48,6 +49,7 @@ const serialize = (req, l) => ({
   target: l.target,
   label: l.label,
   clicks: l.clicks,
+  qrScans: l.qrScans || 0,
   active: l.active,
   createdAt: l.createdAt,
   shortUrl: `${baseUrl(req)}/${l.slug}`,
@@ -121,6 +123,19 @@ api.post('/links', async (req, res, next) => {
   }
 });
 
+api.get('/links/:id/qr', async (req, res, next) => {
+  try {
+    const link = await Link.findById(req.params.id);
+    if (!link) return res.status(404).json({ error: 'No encontrado' });
+    const png = await QRCode.toBuffer(`${baseUrl(req)}/${link.slug}?qr=1`, { width: 1024, margin: 2 });
+    res.type('png');
+    if (req.query.download) res.attachment(`qr-${link.slug}.png`);
+    res.send(png);
+  } catch (e) {
+    next(e);
+  }
+});
+
 api.patch('/links/:id', async (req, res, next) => {
   try {
     if (typeof req.body?.active !== 'boolean') throw new ValidationError('active debe ser boolean');
@@ -147,7 +162,8 @@ app.use('/api', api);
 app.get('/:slug', redirectLimiter, async (req, res, next) => {
   try {
     if (!SLUG_RE.test(req.params.slug)) return res.status(404).send('No encontrado');
-    const link = await Link.findOneAndUpdate({ slug: req.params.slug, active: true }, { $inc: { clicks: 1 } });
+    const counter = req.query.qr === '1' ? 'qrScans' : 'clicks';
+    const link = await Link.findOneAndUpdate({ slug: req.params.slug, active: true }, { $inc: { [counter]: 1 } });
     if (!link) return res.status(404).send('No encontrado');
     // 302 + no-store: el navegador no cachea y cada visita cuenta.
     res.set('Cache-Control', 'no-store');
