@@ -10,6 +10,19 @@ const { basicAuth } = require('./auth');
 
 const { PORT = 3000, MONGO_URI, ADMIN_USER, ADMIN_PASSWORD, BASE_URL } = process.env;
 
+if (BASE_URL) {
+  try {
+    const url = new URL(BASE_URL);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error();
+  } catch {
+    console.error('BASE_URL debe ser un origen HTTP(S) v?lido, sin ruta ni credenciales');
+    process.exit(1);
+  }
+} else if (process.env.NODE_ENV === 'production') {
+  console.error('BASE_URL es obligatorio en producci?n');
+  process.exit(1);
+}
+
 // Falla al arrancar en vez de desplegar un panel sin protección.
 if (!MONGO_URI || !ADMIN_USER || !ADMIN_PASSWORD) {
   console.error('Faltan variables: MONGO_URI, ADMIN_USER, ADMIN_PASSWORD');
@@ -83,10 +96,18 @@ app.get('/healthz', (_req, res) => res.json({ ok: true }));
 app.get('/', (_req, res) => res.redirect(302, '/admin/'));
 
 // --- Panel y API (protegidos) ---
-app.use('/admin', authLimiter, auth, express.static(path.join(__dirname, '..', 'public')));
+app.use('/admin', authLimiter, auth, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, express.static(path.join(__dirname, '..', 'public')));
 
 const api = express.Router();
 api.use(authLimiter, auth);
+// Una cabecera personalizada no puede enviarse desde otro origen sin autorizaci?n CORS.
+api.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.get('X-Requested-With') !== 'seguimiento-links') {
+    return res.status(403).json({ error: 'Solicitud no permitida' });
+  }
+  next();
+});
 
 api.get('/links', async (req, res, next) => {
   try {
