@@ -148,10 +148,15 @@ api.get('/links/:id/qr', async (req, res, next) => {
   try {
     const link = await Link.findById(req.params.id);
     if (!link) return res.status(404).json({ error: 'No encontrado' });
-    const png = await QRCode.toBuffer(`${baseUrl(req)}/${link.slug}?qr=1`, { width: 1024, margin: 2 });
-    res.type('png');
-    if (req.query.download) res.attachment(`qr-${link.slug}.png`);
-    res.send(png);
+    const text = `${baseUrl(req)}/${link.slug}?qr=1`;
+    // SVG para imprenta: es vectorial y escala a cualquier tamaño sin pixelarse.
+    const isSvg = req.query.format === 'svg';
+    const body = isSvg
+      ? await QRCode.toString(text, { type: 'svg', margin: 4 })
+      : await QRCode.toBuffer(text, { width: 2048, margin: 4 });
+    res.type(isSvg ? 'svg' : 'png');
+    if (req.query.download) res.attachment(`qr-${link.slug}.${isSvg ? 'svg' : 'png'}`);
+    res.send(body);
   } catch (e) {
     next(e);
   }

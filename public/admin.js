@@ -52,7 +52,8 @@ function render(links) {
     actionGroup.append(
       button('Copiar', async () => { try { await navigator.clipboard.writeText(l.shortUrl); notice(statusBox, 'Enlace copiado.'); } catch { notice(errBox, 'No se pudo copiar el enlace.'); } }),
       button('Ver QR', () => window.open(`/api/links/${l.id}/qr`, '_blank', 'noopener')),
-      button('Descargar QR', () => (location.href = `/api/links/${l.id}/qr?download=1`)),
+      button('QR PNG', () => (location.href = `/api/links/${l.id}/qr?download=1`)),
+      button('QR SVG (imprenta)', () => (location.href = `/api/links/${l.id}/qr?download=1&format=svg`)),
       button(l.active ? 'Desactivar' : 'Activar', () => run(() => api(`/links/${l.id}`, { method: 'PATCH', body: JSON.stringify({ active: !l.active }) }))),
       button('Borrar', () => confirm('¿Borrar este enlace?') && run(() => api(`/links/${l.id}`, { method: 'DELETE' })), 'danger')
     );
