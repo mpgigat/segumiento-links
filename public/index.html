@@ -29,6 +29,9 @@
       <div class="card table-wrap"><table><thead><tr><th>ENLACE</th><th>ETIQUETA / DESTINO</th><th>CLICS</th><th>QR</th><th>ACCIONES</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty" hidden><span>↗</span><strong>Aún no tienes enlaces</strong><p>Crea tu primer enlace para empezar a medir visitas.</p></div></div>
     </section>
   </main>
+  <dialog id="history">
+    <form method="dialog"><h3 id="history-title">Historial</h3><div id="history-filters" class="actions"><button type="button" data-range="today">Hoy</button><button type="button" data-range="yesterday">Ayer</button><button type="button" data-range="week">Últimos 7 días</button><button type="button" data-range="all">Todo</button></div><div class="actions"><label>Desde <input type="date" id="history-from"></label><label>Hasta <input type="date" id="history-to"></label><button type="button" id="history-apply">Filtrar</button></div><p id="history-summary"></p><p id="history-empty" hidden>Sin visitas registradas todavía.</p><ol id="history-list"></ol><button>Cerrar</button></form>
+  </dialog>
   <script src="admin.js"></script>
 </body>
 </html>

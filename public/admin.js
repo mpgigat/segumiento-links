@@ -51,6 +51,7 @@ function render(links) {
     actionGroup.className = 'actions';
     actionGroup.append(
       button('Copiar', async () => { try { await navigator.clipboard.writeText(l.shortUrl); notice(statusBox, 'Enlace copiado.'); } catch { notice(errBox, 'No se pudo copiar el enlace.'); } }),
+      button('Historial', () => showHistory(l).catch((e) => notice(errBox, e.message))),
       button('Ver QR', () => window.open(`/api/links/${l.id}/qr`, '_blank', 'noopener')),
       button('QR PNG', () => (location.href = `/api/links/${l.id}/qr?download=1`)),
       button('QR SVG (imprenta)', () => (location.href = `/api/links/${l.id}/qr?download=1&format=svg`)),
@@ -85,3 +86,68 @@ form.onsubmit = (e) => {
 };
 toggleFields();
 load().catch((e) => notice(errBox, e.message));
+
+const historyDialog = document.getElementById('history');
+const dateFmt = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+let historyLink = null;
+
+// Medianoche local de hoy + N días: los rangos se calculan en la hora del navegador.
+function dayStart(offset = 0) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + offset);
+  return d;
+}
+
+const RANGES = {
+  today: () => [dayStart(0), dayStart(1), 'Hoy'],
+  yesterday: () => [dayStart(-1), dayStart(0), 'Ayer'],
+  week: () => [dayStart(-6), dayStart(1), 'Últimos 7 días'],
+  all: () => [null, null, 'Todo'],
+};
+
+async function loadHistory(from, to, label) {
+  const params = new URLSearchParams();
+  if (from) params.set('from', from.toISOString());
+  if (to) params.set('to', to.toISOString());
+  const { total, clicks } = await api(`/links/${historyLink.id}/clicks?${params}`);
+  const qr = clicks.filter((c) => c.source === 'qr').length;
+  document.getElementById('history-summary').textContent =
+    `${label}: ${total} ${total === 1 ? 'visita' : 'visitas'}` +
+    (total > clicks.length ? ` (mostrando las últimas ${clicks.length})` : ` · ${qr} por QR, ${clicks.length - qr} por enlace`);
+  document.getElementById('history-list').replaceChildren(...clicks.map((c) => {
+    const li = document.createElement('li');
+    li.textContent = `${dateFmt.format(new Date(c.at))} · ${c.source === 'qr' ? 'QR' : 'Enlace'}`;
+    return li;
+  }));
+  document.getElementById('history-empty').hidden = clicks.length > 0;
+}
+
+// Con el modal abierto, el aviso de error del panel queda tapado: se muestra dentro del diálogo.
+function showHistoryError(e) {
+  document.getElementById('history-summary').textContent = e.message;
+}
+
+function applyRange(key) {
+  const [from, to, label] = RANGES[key]();
+  loadHistory(from, to, label).catch(showHistoryError);
+}
+
+document.querySelectorAll('#history-filters [data-range]').forEach((b) => (b.onclick = () => applyRange(b.dataset.range)));
+document.getElementById('history-apply').onclick = () => {
+  const fromVal = document.getElementById('history-from').value;
+  const toVal = document.getElementById('history-to').value;
+  if (!fromVal && !toVal) return applyRange('all');
+  // "YYYY-MM-DD" con hora explícita se interpreta en hora local; "Hasta" incluye ese día completo.
+  const from = fromVal ? new Date(`${fromVal}T00:00`) : null;
+  const to = toVal ? new Date(`${toVal}T00:00`) : null;
+  if (to) to.setDate(to.getDate() + 1);
+  loadHistory(from, to, `${fromVal || '…'} a ${toVal || '…'}`).catch(showHistoryError);
+};
+
+async function showHistory(l) {
+  historyLink = l;
+  document.getElementById('history-title').textContent = `Historial · ${l.label || l.slug}`;
+  await loadHistory(...RANGES.all());
+  historyDialog.showModal();
+}

@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const QRCode = require('qrcode');
 const Link = require('./models/Link');
+const Click = require('./models/Click');
 const { basicAuth } = require('./auth');
 
 const { PORT = 3000, MONGO_URI, ADMIN_USER, ADMIN_PASSWORD, BASE_URL } = process.env;
@@ -173,10 +174,29 @@ api.patch('/links/:id', async (req, res, next) => {
   }
 });
 
+api.get('/links/:id/clicks', async (req, res, next) => {
+  try {
+    // from/to llegan en ISO desde el navegador: así "hoy" respeta la zona horaria del usuario, no la del servidor.
+    const filter = { link: req.params.id };
+    const from = req.query.from ? new Date(req.query.from) : null;
+    const to = req.query.to ? new Date(req.query.to) : null;
+    if ((from && isNaN(from)) || (to && isNaN(to))) throw new ValidationError('Fecha inválida');
+    if (from || to) filter.at = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
+    const [total, clicks] = await Promise.all([
+      Click.countDocuments(filter),
+      Click.find(filter).sort({ at: -1 }).limit(500),
+    ]);
+    return res.json({ total, clicks: clicks.map((c) => ({ at: c.at, source: c.source })) });
+  } catch (e) {
+    next(e);
+  }
+});
+
 api.delete('/links/:id', async (req, res, next) => {
   try {
     const link = await Link.findByIdAndDelete(req.params.id);
     if (!link) return res.status(404).json({ error: 'No encontrado' });
+    await Click.deleteMany({ link: link._id });
     res.status(204).end();
   } catch (e) {
     next(e);
@@ -188,9 +208,14 @@ app.use('/api', api);
 app.get('/:slug', redirectLimiter, async (req, res, next) => {
   try {
     if (!SLUG_RE.test(req.params.slug)) return res.status(404).send('No encontrado');
-    const counter = req.query.qr === '1' ? 'qrScans' : 'clicks';
-    const link = await Link.findOneAndUpdate({ slug: req.params.slug, active: true }, { $inc: { [counter]: 1 } });
+    const isQr = req.query.qr === '1';
+    const link = await Link.findOneAndUpdate(
+      { slug: req.params.slug, active: true },
+      { $inc: { [isQr ? 'qrScans' : 'clicks']: 1 } }
+    );
     if (!link) return res.status(404).send('No encontrado');
+    // Sin await: guardar el historial no debe retrasar ni romper la redirección.
+    Click.create({ link: link._id, source: isQr ? 'qr' : 'link' }).catch((e) => console.error('Error guardando click:', e.message));
     // 302 + no-store: el navegador no cachea y cada visita cuenta.
     res.set('Cache-Control', 'no-store');
     res.redirect(302, link.target);
